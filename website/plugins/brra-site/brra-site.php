@@ -2,7 +2,7 @@
 /**
  * Plugin Name: BRRA Site
  * Description: Events, committee and membership rules for Bury & Rochdale Referees' Association website.
- * Version: 0.6.0
+ * Version: 0.7.0
  * Author: Bury & Rochdale RA
  * License: GPL-2.0-or-later
  * Requires PHP: 7.4
@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
 
 define( 'BRRA_SITE_DIR', __DIR__ );
 define( 'BRRA_SITE_URL', plugin_dir_url( __FILE__ ) );
-define( 'BRRA_SITE_VERSION', '0.6.0' );
+define( 'BRRA_SITE_VERSION', '0.7.0' );
 
 require_once __DIR__ . '/includes/events.php';
 require_once __DIR__ . '/includes/people.php';

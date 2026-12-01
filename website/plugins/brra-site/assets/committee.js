@@ -335,5 +335,38 @@
 			if (window.location.pathname === base) { load(window.location.href, null, false); }
 		});
 	}
+	/* Budget editor: add and remove areas without blank rows. */
+	document.addEventListener('click', function (e) {
+		var add = e.target.closest && e.target.closest('.bc-budget-add');
+		var rem = e.target.closest && e.target.closest('.bc-budget-remove');
+		if (add) {
+			var card = add.closest('.bc-card'), tpl = card.querySelector('template.bc-budget-tpl'), body = card.querySelector('.bc-budget-edit tbody');
+			var n = parseInt(add.getAttribute('data-next'), 10) || 0;
+			body.insertAdjacentHTML('beforeend', tpl.innerHTML.replace(/__i__/g, n));
+			add.setAttribute('data-next', n + 1);
+			body.lastElementChild.querySelector('input[type=text]').focus();
+		} else if (rem) {
+			var row = rem.closest('tr'), next = row.nextElementSibling || row.previousElementSibling;
+			row.remove();
+			if (next) { next.querySelector('input[type=text]').focus(); }
+		}
+	});
+	/* Agenda "looked after by": once someone is picked, offer another box so more people can be added. */
+	document.addEventListener('change', function (e) {
+		var sel = e.target;
+		if (!sel || sel.tagName !== 'SELECT' || !sel.parentNode || !sel.parentNode.classList || !sel.parentNode.classList.contains('bc-multi')) { return; }
+		var wrap = sel.parentNode, boxes = Array.prototype.slice.call(wrap.querySelectorAll('select'));
+		boxes.forEach(function (b, i) { if (i < boxes.length - 1 && b.value === '0' && boxes.length > 1 && b !== boxes[0]) { b.remove(); } });
+		boxes = Array.prototype.slice.call(wrap.querySelectorAll('select'));
+		if (boxes[0].value === '0' && boxes.length > 1 && boxes[1].value !== '0') { boxes[0].value = boxes[1].value; boxes[1].remove(); boxes = Array.prototype.slice.call(wrap.querySelectorAll('select')); }
+		var last = boxes[boxes.length - 1];
+		if (last.value !== '0') {
+			var add = last.cloneNode(true);
+			add.value = '0';
+			add.options[0].textContent = 'Add someone else (optional)';
+			add.setAttribute('aria-label', 'Also looked after by');
+			wrap.appendChild(add);
+		}
+	});
 	initAll(document);
 })();

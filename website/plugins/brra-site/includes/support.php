@@ -159,33 +159,46 @@ function brra_support_block_markup() {
 }
 
 /**
- * One-off upgrade for a site that was set up before this section existed: on the About Us page,
- * swap the old "What we do" card grid for [brra_support]. Only touches the page when the old grid
- * is still there, saves a revision first (WordPress does that on update), and runs once.
+ * The newsletter band at the bottom of About Us (its own slightly darker section).
+ */
+function brra_about_newsletter_markup() {
+	return "<!-- wp:group {\"align\":\"full\",\"className\":\"brra-news-band\",\"backgroundColor\":\"mist\",\"style\":{\"spacing\":{\"padding\":{\"top\":\"64px\",\"bottom\":\"72px\"},\"margin\":{\"top\":\"0\"}}},\"layout\":{\"type\":\"constrained\"}} -->\n<div class=\"wp-block-group alignfull brra-news-band has-mist-background-color has-background\" style=\"margin-top:0;padding-top:64px;padding-bottom:72px\"><!-- wp:group {\"align\":\"wide\",\"layout\":{\"type\":\"default\"}} -->\n<div class=\"wp-block-group alignwide\"><!-- wp:shortcode -->\n[brra_newsletter title=\"Get the latest news\" style=\"light\"]\n<!-- /wp:shortcode --></div>\n<!-- /wp:group --></div>\n<!-- /wp:group -->\n";
+}
+
+/**
+ * One-off upgrade of an About Us page built before December 2026 (runs once, when an admin next
+ * opens wp-admin): swaps the old "What we do" card grid for [brra_support], and moves the newsletter
+ * box from under "Where to find us" to its own band at the bottom. Each change only happens if that
+ * part of the page is still as the site setup left it. WordPress keeps the old version as a revision.
  */
 add_action(
 	'admin_init',
 	function () {
-		if ( get_option( 'brra_support_swapped' ) || ! current_user_can( 'edit_pages' ) ) {
+		if ( (int) get_option( 'brra_about_upgrade' ) >= 1 || ! current_user_can( 'edit_pages' ) ) {
 			return;
 		}
-		update_option( 'brra_support_swapped', 1, false );
+		update_option( 'brra_about_upgrade', 1, false );
 		$page = get_page_by_path( 'about-us' );
-		if ( ! $page || false !== strpos( $page->post_content, '[brra_support' ) ) {
+		if ( ! $page ) {
 			return;
 		}
 		$content = $page->post_content;
 		$start   = strpos( $content, '<!-- wp:group {"anchor":"what-we-do"' );
 		$end     = strpos( $content, '<!-- wp:group {"anchor":"committee"' );
-		if ( false === $start || false === $end || $end < $start ) {
-			return;
+		if ( false === strpos( $content, '[brra_support' ) && false !== $start && false !== $end && $end > $start ) {
+			$content = substr( $content, 0, $start ) . brra_support_block_markup() . substr( $content, $end );
 		}
-		$new = substr( $content, 0, $start ) . brra_support_block_markup() . substr( $content, $end );
-		wp_update_post(
-			array(
-				'ID'           => $page->ID,
-				'post_content' => wp_slash( $new ),
-			)
-		);
+		if ( false === strpos( $content, 'brra-news-band' ) && preg_match( '#<!-- wp:group \{"align":"wide","style":\{"spacing":\{"padding":\{"top":"24px","bottom":"72px"\}\}\},"layout":\{"type":"default"\}\} -->\s*<div class="wp-block-group alignwide"[^>]*><!-- wp:shortcode -->\s*\[brra_newsletter[^\]]*\]\s*<!-- /wp:shortcode --></div>\s*<!-- /wp:group -->\s*#', $content, $m ) ) {
+			$content = str_replace( $m[0], '', $content );
+			$content = rtrim( $content ) . "\n\n" . brra_about_newsletter_markup();
+		}
+		if ( $content !== $page->post_content ) {
+			wp_update_post(
+				array(
+					'ID'           => $page->ID,
+					'post_content' => wp_slash( $content ),
+				)
+			);
+		}
 	}
 );

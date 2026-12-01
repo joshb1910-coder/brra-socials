@@ -853,6 +853,20 @@ function brra_c_view_expenses() {
 }
 
 /**
+ * One row of the budget editor. Remove takes the row away (saved when you press Save budget).
+ *
+ * @param int|string $i Row index.
+ * @param array      $a Area: key, name, note, amount.
+ */
+function brra_c_budget_row( $i, $a ) {
+	$a    = wp_parse_args( $a, array( 'key' => '', 'name' => '', 'note' => '', 'amount' => '' ) );
+	$i    = esc_attr( $i );
+	$amt  = '' === $a['amount'] ? '' : number_format( (float) $a['amount'], 2, '.', '' );
+	$name = $a['name'] ? $a['name'] : 'this area';
+	return '<tr><td><input type="hidden" name="areas[' . $i . '][key]" value="' . esc_attr( $a['key'] ) . '"><input type="text" name="areas[' . $i . '][name]" value="' . esc_attr( $a['name'] ) . '" placeholder="New area" aria-label="Area"></td><td><input type="text" name="areas[' . $i . '][note]" value="' . esc_attr( $a['note'] ) . '" aria-label="Note"></td><td><input type="text" inputmode="decimal" name="areas[' . $i . '][amount]" value="' . esc_attr( $amt ) . '" class="bc-amount" aria-label="Budget in pounds"></td><td><button type="button" class="bc-btn is-ghost is-sm bc-budget-remove" aria-label="' . esc_attr( 'Remove ' . $name ) . '">Remove</button></td></tr>';
+}
+
+/**
  * The season budget.
  */
 function brra_c_view_budget() {
@@ -876,12 +890,17 @@ function brra_c_view_budget() {
 		if ( ! $budget ) {
 			echo '<p class="bc-notice is-info">' . ( $prev ? 'No budget set for ' . brra_e( brra_season_label( $season ) ) . ' yet. It starts from last season\'s figures; change anything you need and save.' : 'No budget set for ' . brra_e( brra_season_label( $season ) ) . ' yet. Fill in an amount for each area and save.' ) . '</p>';
 		}
-		echo brra_c_form( 'budget', array( 'season' => $season ) ) . '<div class="bc-card"><table class="bc-table bc-budget-edit"><thead><tr><th>Area</th><th>Note</th><th>Budget (£)</th><th>Remove</th></tr></thead><tbody>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		echo brra_c_form( 'budget', array( 'season' => $season ) ) . '<div class="bc-card"><table class="bc-table bc-budget-edit"><thead><tr><th>Area</th><th>Note</th><th>Budget (£)</th><th><span class="screen-reader-text">Remove</span></th></tr></thead><tbody>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		$i = 0;
-		foreach ( array_merge( $start, array_fill( 0, 3, array( 'key' => '', 'name' => '', 'note' => '', 'amount' => '' ) ) ) as $a ) {
-			echo '<tr><td><input type="hidden" name="areas[' . $i . '][key]" value="' . esc_attr( $a['key'] ) . '"><input type="text" name="areas[' . $i . '][name]" value="' . esc_attr( $a['name'] ) . '" placeholder="' . ( $a['key'] ? '' : 'New area' ) . '"></td><td><input type="text" name="areas[' . $i . '][note]" value="' . esc_attr( $a['note'] ) . '"></td><td><input type="text" inputmode="decimal" name="areas[' . $i . '][amount]" value="' . esc_attr( '' === $a['amount'] ? '' : number_format( (float) $a['amount'], 2, '.', '' ) ) . '" class="bc-amount"></td><td>' . ( $a['key'] ? '<input type="checkbox" name="areas[' . $i . '][remove]" value="1" aria-label="Remove ' . esc_attr( $a['name'] ) . '">' : '' ) . '</td></tr>';
+		foreach ( $start as $a ) {
+			echo brra_c_budget_row( $i, $a ); // phpcs:ignore WordPress.Security.EscapeOutput
 			++$i;
 		}
+		if ( ! $start ) {
+			echo brra_c_budget_row( $i, array() ); // phpcs:ignore WordPress.Security.EscapeOutput
+			++$i;
+		}
+		echo '</tbody></table><template class="bc-budget-tpl">' . brra_c_budget_row( '__i__', array() ) . '</template><p class="bc-row"><button type="button" class="bc-btn is-ghost is-sm bc-budget-add" data-next="' . (int) $i . '">+ Add an area</button></p></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		echo '</tbody></table></div><div class="bc-row"><button class="bc-btn">Save budget</button>' . ( $budget ? '<a class="bc-btn is-ghost" href="' . esc_url( brra_c_url( 'budget', array( 'season' => $season ) ) ) . '">Cancel</a>' : '' ) . '</div></form>';
 		return;
 	}
