@@ -217,6 +217,41 @@ function brra_c_name( $uid ) {
 }
 
 /**
+ * Everyone looking after an agenda item (older items only have a single 'lead').
+ *
+ * @param array $it Agenda item.
+ */
+function brra_item_leads( $it ) {
+	if ( ! empty( $it['leads'] ) && is_array( $it['leads'] ) ) {
+		return array_values( array_filter( array_map( 'absint', $it['leads'] ) ) );
+	}
+	return ! empty( $it['lead'] ) ? array( (int) $it['lead'] ) : array();
+}
+
+/**
+ * Names joined up: "Aron Connolly", "Aron Connolly and Josh Brammer", "A, B and C".
+ *
+ * @param int[] $ids User IDs.
+ */
+function brra_c_names( $ids ) {
+	$names = array_values( array_filter( array_map( 'brra_c_name', (array) $ids ) ) );
+	if ( count( $names ) < 2 ) {
+		return implode( '', $names );
+	}
+	$last = array_pop( $names );
+	return implode( ', ', $names ) . ' and ' . $last;
+}
+
+/**
+ * Posted people picker (a single ID or a list of IDs) to a clean list of IDs.
+ *
+ * @param mixed $raw Posted value.
+ */
+function brra_c_people_ids( $raw ) {
+	return array_values( array_unique( array_filter( array_map( 'absint', (array) $raw ) ) ) );
+}
+
+/**
  * First person holding a position.
  *
  * @param string $role Role key.
@@ -817,7 +852,11 @@ function brra_c_do_agenda() {
 			if ( isset( $row['title'] ) && '' !== trim( $row['title'] ) ) {
 				$m['items'][ $i ]['title'] = sanitize_text_field( $row['title'] );
 			}
-			$m['items'][ $i ]['lead'] = isset( $row['lead'] ) ? absint( $row['lead'] ) : $it['lead'];
+			if ( isset( $row['lead'] ) ) {
+				$leads                     = brra_c_people_ids( $row['lead'] );
+				$m['items'][ $i ]['leads'] = $leads;
+				$m['items'][ $i ]['lead']  = $leads ? $leads[0] : 0;
+			}
 			$keep                     = isset( $row['subs'] ) && is_array( $row['subs'] ) ? array_map( 'absint', $row['subs'] ) : array();
 			$subs                     = array();
 			foreach ( $it['subs'] as $si => $s ) {
@@ -849,16 +888,19 @@ function brra_c_do_agenda() {
 		case 'add':
 			$title = brra_c_in( 'new_title' );
 			if ( $title ) {
-				$lead = absint( brra_c_in( 'new_lead' ) );
+				// phpcs:ignore WordPress.Security.NonceVerification -- checked in the dispatcher.
+				$leads = brra_c_people_ids( isset( $_POST['new_lead'] ) ? wp_unslash( $_POST['new_lead'] ) : array() );
+				$lead  = $leads ? $leads[0] : 0;
 				if ( 'aob' === brra_c_in( 'new_where' ) ) {
 					foreach ( $m['items'] as $n => $it ) {
 						if ( 'aob' === $it['kind'] ) {
-							$m['items'][ $n ]['subs'][] = array( 'title' => $title . ( $lead ? ' (' . brra_c_name( $lead ) . ')' : '' ), 'notes' => '' );
+							$m['items'][ $n ]['subs'][] = array( 'title' => $title . ( $leads ? ' (' . brra_c_names( $leads ) . ')' : '' ), 'notes' => '' );
 							break 2;
 						}
 					}
 				}
 				$new = brra_new_item( $title, 'custom', '', $lead );
+				$new['leads'] = $leads;
 				$pos = count( $m['items'] );
 				foreach ( $m['items'] as $n => $it ) {
 					if ( 'aob' === $it['kind'] ) {

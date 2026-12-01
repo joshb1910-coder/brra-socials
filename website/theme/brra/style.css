@@ -3,7 +3,7 @@ Theme Name: BRRA
 Theme URI: https://www.buryrefs.org.uk
 Description: Theme for the Bury & Rochdale Referees' Association. Navy and gold, Montserrat and Open Sans.
 Author: Bury & Rochdale RA
-Version: 0.1.0
+Version: 0.2.0
 Requires at least: 6.6
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -337,6 +337,8 @@ a.brra-card-link:hover .brra-card-title { text-decoration: underline; }
 .brra-newsletter.is-light p, .brra-newsletter.is-light .brra-newsletter__form small { color: var(--wp--preset--color--slate); }
 .brra-newsletter.is-light .brra-newsletter__form small a { color: var(--wp--preset--color--navy); }
 .brra-newsletter.is-light .brra-newsletter__form input { border: 1px solid #B8C2CE; }
+/* About Us: newsletter on its own slightly darker band at the bottom of the page. */
+.brra-news-band .brra-newsletter.is-light { background: #fff; border: 1px solid var(--wp--preset--color--line); border-top: 4px solid var(--wp--preset--color--gold); }
 
 /* Info tables (getting to St Mary's): keep the labels on one line. */
 .wp-block-table.is-style-regular td:first-child { width: 30%; min-width: 110px; padding-right: 20px; }

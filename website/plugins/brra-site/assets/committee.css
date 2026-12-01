@@ -93,7 +93,8 @@
 .bc-card.is-navy .bc-row input { flex: 1 1 140px; width: auto; }
 .bc-check { display: flex !important; gap: 6px; align-items: center; font-size: 14px; color: var(--ink) !important; font-weight: 400 !important; margin: 3px 0; }
 .bc-check input { width: auto !important; }
-.bc-inline { font-size: 13px; color: var(--slate); display: inline-flex; gap: 8px; align-items: center; }
+.bc-inline { font-size: 13px; color: var(--slate); display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.bc-multi { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .bc-meta { display: grid; grid-template-columns: 160px 130px 1fr; gap: 10px; }
 .bc-meta label { display: grid; gap: 4px; font-size: 13px; color: var(--slate); font-weight: 600; }
 .bc-item { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 12px; background: #fff; }

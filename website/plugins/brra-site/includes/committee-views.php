@@ -74,6 +74,22 @@ function brra_people_select( $name, $selected = 0, $blank = 'Nobody in particula
 }
 
 /**
+ * People picker for agenda items: a drop-down, and once someone is picked another one appears so
+ * more than one person can look after the item (committee.js adds and tidies the extra boxes).
+ *
+ * @param string $name     Field name (posted as a list).
+ * @param int[]  $selected Picked users.
+ */
+function brra_people_multi( $name, $selected = array() ) {
+	$out = '<span class="bc-multi">';
+	foreach ( array_merge( (array) $selected, array( 0 ) ) as $n => $uid ) {
+		$sel  = brra_people_select( $name . '[]', $uid, $n ? 'Add someone else (optional)' : 'Nobody in particular' );
+		$out .= $n ? str_replace( '<select ', '<select aria-label="Also looked after by" ', $sel ) : str_replace( '<select ', '<select aria-label="Looked after by" ', $sel );
+	}
+	return $out . '</span>';
+}
+
+/**
  * The committee area.
  */
 function brra_shortcode_committee_area() {
@@ -542,7 +558,7 @@ function brra_c_report_rows( $m ) {
 		$done  = $r && ! empty( $r['submitted'] );
 		$in   += $done ? 1 : 0;
 		$can   = brra_can_write_report( $it['report'], $m['id'] ) && $open;
-		$rows .= '<tr><td><strong>' . brra_e( $kinds[ $it['report'] ][0] ) . '</strong></td><td>' . brra_e( $it['lead'] ? brra_c_name( $it['lead'] ) : 'Anyone' ) . '</td><td>';
+		$rows .= '<tr><td><strong>' . brra_e( $kinds[ $it['report'] ][0] ) . '</strong></td><td>' . brra_e( brra_item_leads( $it ) ? brra_c_names( brra_item_leads( $it ) ) : 'Anyone' ) . '</td><td>';
 		if ( $done ) {
 			$rows .= '<a href="' . esc_url( brra_c_url( $can ? 'report' : 'view', array( 'id' => $m['id'], 'report' => $it['report'] ) ) ) . '">' . brra_pill( 'Submitted', 'g' ) . '</a>';
 		} elseif ( $can ) {
@@ -759,7 +775,7 @@ function brra_c_view_agenda() {
 		echo '<div class="bc-item"><div class="bc-item-hd"><span class="bc-num">' . (int) $n . '</span><input class="bc-title-in" type="text" name="items[' . $k . '][title]" value="' . esc_attr( $it['title'] ) . '" aria-label="Item title">';
 		echo '<span class="bc-item-tools">' . ( 'custom' !== $it['kind'] ? brra_pill( 'report' === $it['kind'] ? 'Report' : 'Standing' ) : '' );
 		echo '<button name="op" value="up|' . $k . '" class="bc-icon" title="Move up"' . disabled( 0 === $i, true, false ) . '>↑</button><button name="op" value="down|' . $k . '" class="bc-icon" title="Move down"' . disabled( $total - 1 === $i, true, false ) . '>↓</button><button name="op" value="remove|' . $k . '" class="bc-icon" title="Remove item" onclick="return confirm(\'Remove this item?\')">✕</button></span></div>';
-		echo '<div class="bc-item-bd"><label class="bc-inline">Led by ' . brra_people_select( 'items[' . $it['key'] . '][lead]', $it['lead'] ) . '</label>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		echo '<div class="bc-item-bd"><label class="bc-inline">Led by ' . brra_people_multi( 'items[' . $it['key'] . '][lead]', brra_item_leads( $it ) ) . '</label>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		if ( 'report' === $it['kind'] && isset( $kinds[ $it['report'] ] ) ) {
 			$r = isset( $m['reports'][ $it['report'] ] ) ? $m['reports'][ $it['report'] ] : null;
 			echo ' <span class="bc-muted">' . ( $r && ! empty( $r['submitted'] ) ? 'Report submitted ✓' : 'Report not in yet' ) . '</span>';
@@ -778,7 +794,7 @@ function brra_c_view_agenda() {
 	}
 	echo '<div class="bc-row"><button class="bc-btn" name="op" value="save">Save agenda</button><button class="bc-btn is-ghost" name="op" value="send" onclick="return confirm(\'Email the agenda link to the whole committee?\')">Save and send to committee</button><button class="bc-btn is-ghost" name="op" value="template" title="New agendas will start with these items">Use as standing items</button></div>';
 	echo '</div><div>';
-	echo '<div class="bc-card"><h3>Add an item</h3><div class="bc-form"><input type="text" name="new_title" placeholder="Item title"><label>Led by ' . brra_people_select( 'new_lead', 0 ) . '</label><label>Where<select name="new_where"><option value="main">Main agenda</option><option value="aob">Under any other business</option></select></label><button class="bc-btn is-sm" name="op" value="add">Add item</button></div></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	echo '<div class="bc-card"><h3>Add an item</h3><div class="bc-form"><input type="text" name="new_title" placeholder="Item title"><label>Led by ' . brra_people_multi( 'new_lead', array() ) . '</label><label>Where<select name="new_where"><option value="main">Main agenda</option><option value="aob">Under any other business</option></select></label><button class="bc-btn is-sm" name="op" value="add">Add item</button></div></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	echo '<div class="bc-card"><h3>Raised for AOB</h3>';
 	if ( $aob ) {
 		echo '<table class="bc-table">';
@@ -833,7 +849,7 @@ function brra_c_view_view() {
 	$n = 0;
 	foreach ( $m['items'] as $it ) {
 		++$n;
-		echo '<div class="bc-item"><div class="bc-item-hd"><span class="bc-num">' . (int) $n . '</span><strong>' . brra_e( $it['title'] ) . '</strong>' . ( $it['lead'] ? '<span class="bc-muted bc-right">' . brra_e( brra_c_name( $it['lead'] ) ) . '</span>' : '' ) . '</div>';
+		echo '<div class="bc-item"><div class="bc-item-hd"><span class="bc-num">' . (int) $n . '</span><strong>' . brra_e( $it['title'] ) . '</strong>' . ( brra_item_leads( $it ) ? '<span class="bc-muted bc-right">' . brra_e( brra_c_names( brra_item_leads( $it ) ) ) . '</span>' : '' ) . '</div>';
 		$body = '';
 		if ( $it['subs'] ) {
 			$body .= '<ol class="bc-sublist" type="a">';
@@ -1119,7 +1135,7 @@ function brra_c_view_live() {
 		++$n;
 		$k = 'items[' . $it['key'] . ']';
 		$f = $it['f'];
-		echo '<div class="bc-item" id="item-' . esc_attr( $it['key'] ) . '"><div class="bc-item-hd"><span class="bc-num">' . (int) $n . '</span><strong>' . brra_e( $it['title'] ) . '</strong>' . ( $it['lead'] ? '<span class="bc-muted bc-right">' . brra_e( brra_c_name( $it['lead'] ) ) . '</span>' : '' ) . '</div><div class="bc-item-bd">';
+		echo '<div class="bc-item" id="item-' . esc_attr( $it['key'] ) . '"><div class="bc-item-hd"><span class="bc-num">' . (int) $n . '</span><strong>' . brra_e( $it['title'] ) . '</strong>' . ( brra_item_leads( $it ) ? '<span class="bc-muted bc-right">' . brra_e( brra_c_names( brra_item_leads( $it ) ) ) . '</span>' : '' ) . '</div><div class="bc-item-bd">';
 		$extra = brra_item_extra( $m, $it, true );
 		if ( $extra ) {
 			echo '<details class="bc-extra"' . ( 'report' === $it['kind'] ? '' : ' open' ) . '><summary>' . ( 'report' === $it['kind'] ? 'Show the report' : 'Figures' ) . '</summary>' . $extra . '</details>'; // phpcs:ignore WordPress.Security.EscapeOutput
@@ -1393,7 +1409,7 @@ function brra_render_agenda_doc( $m, $mode = 'screen' ) {
 		foreach ( $it['subs'] as $si => $s ) {
 			$subs .= '<br>' . chr( 97 + $si ) . ') ' . brra_e( $s['title'] );
 		}
-		$out .= '<tr><td style="width:8%">' . (int) $n . '.</td><td>' . brra_e( $it['title'] ) . $subs . '</td><td style="width:26%">' . brra_e( $it['lead'] ? brra_c_name( $it['lead'] ) : '' ) . '</td></tr>';
+		$out .= '<tr><td style="width:8%">' . (int) $n . '.</td><td>' . brra_e( $it['title'] ) . $subs . '</td><td style="width:26%">' . brra_e( brra_item_leads( $it ) ? brra_c_names( brra_item_leads( $it ) ) : '' ) . '</td></tr>';
 	}
 	return brra_doc_page( $out . '</table>', $mode );
 }
