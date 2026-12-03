@@ -468,6 +468,7 @@ function brra_attendance_page() {
 	$no_show = array_diff_key( $rsvps, $came );
 
 	echo '<p style="font-size:15px"><strong>' . count( $rsvps ) . '</strong> said they were coming · <strong>' . count( $rows ) . '</strong> came (' . esc_html( sprintf( _n( '%d member', '%d members', count( $rows ) - $guests, 'brra' ), count( $rows ) - $guests ) . ', ' . sprintf( _n( '%d guest', '%d guests', $guests, 'brra' ), $guests ) ) . ')</p>';
+	brra_kiosk_admin_box( $event_id );
 	echo '<p><a class="button button-primary" target="_blank" href="' . esc_url( brra_attendance_action_url( 'brra_checkin_sign', array( 'event' => $event_id ) ) ) . '">Print the check-in sign</a> ';
 	echo '<a class="button" href="' . esc_url( brra_attendance_action_url( 'brra_attendance_csv', array( 'event' => $event_id ) ) ) . '">Download this event</a> ';
 	echo '<a class="button" href="' . esc_url( brra_attendance_action_url( 'brra_attendance_csv', array( 'season' => 1 ) ) ) . '">Download the whole season</a></p>';
@@ -493,7 +494,7 @@ function brra_attendance_page() {
 		echo '<table class="widefat striped"><thead><tr><th>Name</th><th>Member or guest</th><th>Email</th><th>Phone</th><th>Referee</th><th>Heard about us</th><th>Can contact</th><th>Checked in</th><th></th></tr></thead><tbody>';
 		foreach ( $rows as $r ) {
 			echo '<tr><td><strong>' . esc_html( $r->name ) . '</strong></td><td>' . ( $r->user_id ? 'Member' : 'Guest' ) . '</td><td>' . esc_html( $r->email ) . '</td><td>' . esc_html( $r->phone ) . '</td><td>' . esc_html( $r->referee ) . '</td><td>' . esc_html( $r->heard ) . '</td><td>' . ( $r->user_id ? '' : ( $r->contact_ok ? 'Yes' : 'No' ) ) . '</td>';
-			echo '<td>' . esc_html( mysql2date( 'g.ia', $r->created ) . ( 'door' === $r->source ? ' (door)' : '' ) ) . '</td>';
+			echo '<td>' . esc_html( mysql2date( 'g.ia', $r->created ) . ( 'door' === $r->source ? ' (door)' : ( 'screen' === $r->source ? ' (screen)' : '' ) ) ) . '</td>';
 			echo '<td><a href="' . esc_url( brra_attendance_action_url( 'brra_attendance_remove', array( 'id' => $r->id, 'event' => $event_id ) ) ) . '" onclick="return confirm(\'Remove ' . esc_js( $r->name ) . '?\')">Remove</a></td></tr>';
 		}
 		echo '</tbody></table>';
@@ -774,7 +775,7 @@ add_action(
 		fwrite( $out, "\xEF\xBB\xBF" ); // So Excel reads £ and accents correctly.
 		fputcsv( $out, array( 'Event', 'Event date', 'Name', 'Member or guest', 'Email', 'Phone', 'Referee', 'Heard about us', 'Happy to be contacted', 'Checked in', 'How' ) );
 		foreach ( $rows as $r ) {
-			fputcsv( $out, array( html_entity_decode( get_the_title( $r->event_id ), ENT_QUOTES ), brra_event_get( $r->event_id, 'date' ), $r->name, $r->user_id ? 'Member' : 'Guest', $r->email, $r->phone, $r->referee, $r->heard, $r->user_id ? '' : ( $r->contact_ok ? 'Yes' : 'No' ), $r->created, 'door' === $r->source ? 'Added at the door' : 'QR code' ) );
+			fputcsv( $out, array( html_entity_decode( get_the_title( $r->event_id ), ENT_QUOTES ), brra_event_get( $r->event_id, 'date' ), $r->name, $r->user_id ? 'Member' : 'Guest', $r->email, $r->phone, $r->referee, $r->heard, $r->user_id ? '' : ( $r->contact_ok ? 'Yes' : 'No' ), $r->created, 'door' === $r->source ? 'Added at the door' : ( 'screen' === $r->source ? 'Check-in screen' : 'QR code' ) ) );
 		}
 		fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		exit;
