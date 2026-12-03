@@ -150,8 +150,11 @@ function brra_attendance_add( $event_id, $data ) {
 		$user  = get_userdata( $user_id );
 		$email = $user ? strtolower( $user->user_email ) : $email;
 		if ( empty( $data['name'] ) && $user ) {
-			$data['name'] = trim( $user->first_name . ' ' . $user->last_name ) ? trim( $user->first_name . ' ' . $user->last_name ) : $user->display_name;
+			$data['name'] = brra_attendance_person_name( $user );
 		}
+		// Members aren't asked how they heard about us or whether we can contact them.
+		$data['heard']      = '';
+		$data['contact_ok'] = 0;
 	}
 	if ( brra_attendance_find( $event_id, $user_id, $email ) ) {
 		return false;
@@ -175,6 +178,16 @@ function brra_attendance_add( $event_id, $data ) {
 		brra_newsletter_add( $email, isset( $data['name'] ) ? $data['name'] : '', 'guest' );
 	}
 	return true;
+}
+
+/**
+ * A member's full name, or their display name.
+ *
+ * @param WP_User $user User.
+ */
+function brra_attendance_person_name( $user ) {
+	$name = trim( $user->first_name . ' ' . $user->last_name );
+	return $name ? $name : $user->display_name;
 }
 
 /**
@@ -455,12 +468,24 @@ function brra_attendance_page() {
 	$no_show = array_diff_key( $rsvps, $came );
 
 	echo '<p style="font-size:15px"><strong>' . count( $rsvps ) . '</strong> said they were coming · <strong>' . count( $rows ) . '</strong> came (' . esc_html( sprintf( _n( '%d member', '%d members', count( $rows ) - $guests, 'brra' ), count( $rows ) - $guests ) . ', ' . sprintf( _n( '%d guest', '%d guests', $guests, 'brra' ), $guests ) ) . ')</p>';
+	brra_kiosk_admin_box( $event_id );
 	echo '<p><a class="button button-primary" target="_blank" href="' . esc_url( brra_attendance_action_url( 'brra_checkin_sign', array( 'event' => $event_id ) ) ) . '">Print the check-in sign</a> ';
 	echo '<a class="button" href="' . esc_url( brra_attendance_action_url( 'brra_attendance_csv', array( 'event' => $event_id ) ) ) . '">Download this event</a> ';
 	echo '<a class="button" href="' . esc_url( brra_attendance_action_url( 'brra_attendance_csv', array( 'season' => 1 ) ) ) . '">Download the whole season</a></p>';
 	if ( isset( $_GET['added'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
-		echo '<div class="notice notice-success inline"><p>' . ( '1' === $_GET['added'] ? 'Added.' : 'They were already on the list.' ) . '</p></div>'; // phpcs:ignore WordPress.Security.NonceVerification
+		// phpcs:disable WordPress.Security.NonceVerification
+		$added_msg = array( '1' => 'Checked in.', '0' => 'They were already checked in.', 'x' => 'Choose a member, or enter the new person\'s name and email.' );
+		$added_key = sanitize_key( wp_unslash( $_GET['added'] ) );
+		$added_who = isset( $_GET['who'] ) ? get_userdata( absint( $_GET['who'] ) ) : null;
+		// phpcs:enable WordPress.Security.NonceVerification
+		$added_txt = isset( $added_msg[ $added_key ] ) ? $added_msg[ $added_key ] : $added_msg['1'];
+		if ( $added_who && '1' === $added_key ) {
+			$added_txt = brra_attendance_person_name( $added_who ) . ' is checked in.';
+		}
+		echo '<div class="notice ' . ( 'x' === $added_key ? 'notice-warning' : 'notice-success' ) . ' inline"><p>' . esc_html( $added_txt ) . '</p></div>';
 	}
+
+	brra_attendance_door_form( $event_id, $rows );
 
 	echo '<h2>Who came</h2>';
 	if ( ! $rows ) {
@@ -469,7 +494,7 @@ function brra_attendance_page() {
 		echo '<table class="widefat striped"><thead><tr><th>Name</th><th>Member or guest</th><th>Email</th><th>Phone</th><th>Referee</th><th>Heard about us</th><th>Can contact</th><th>Checked in</th><th></th></tr></thead><tbody>';
 		foreach ( $rows as $r ) {
 			echo '<tr><td><strong>' . esc_html( $r->name ) . '</strong></td><td>' . ( $r->user_id ? 'Member' : 'Guest' ) . '</td><td>' . esc_html( $r->email ) . '</td><td>' . esc_html( $r->phone ) . '</td><td>' . esc_html( $r->referee ) . '</td><td>' . esc_html( $r->heard ) . '</td><td>' . ( $r->user_id ? '' : ( $r->contact_ok ? 'Yes' : 'No' ) ) . '</td>';
-			echo '<td>' . esc_html( mysql2date( 'g.ia', $r->created ) . ( 'door' === $r->source ? ' (door)' : '' ) ) . '</td>';
+			echo '<td>' . esc_html( mysql2date( 'g.ia', $r->created ) . ( 'door' === $r->source ? ' (door)' : ( 'screen' === $r->source ? ' (screen)' : '' ) ) ) . '</td>';
 			echo '<td><a href="' . esc_url( brra_attendance_action_url( 'brra_attendance_remove', array( 'id' => $r->id, 'event' => $event_id ) ) ) . '" onclick="return confirm(\'Remove ' . esc_js( $r->name ) . '?\')">Remove</a></td></tr>';
 		}
 		echo '</tbody></table>';
@@ -483,21 +508,125 @@ function brra_attendance_page() {
 		echo '</tbody></table>';
 	}
 
-	echo '<h2>Add someone at the door</h2><p>For anyone without a phone. If the email matches a member\'s account, they\'re added as that member.</p>';
-	echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:grid;gap:8px;max-width:420px">';
-	echo '<input type="hidden" name="action" value="brra_attendance_door"><input type="hidden" name="event" value="' . esc_attr( $event_id ) . '">';
-	wp_nonce_field( 'brra_attendance_door' );
-	echo '<input type="text" name="name" placeholder="Name" required><input type="email" name="email" placeholder="Email (optional for members)"><input type="text" name="phone" placeholder="Phone (optional)">';
-	echo '<select name="referee"><option value="">Do they referee?</option>';
-	foreach ( brra_guest_referee_options() as $o ) {
-		echo '<option>' . esc_html( $o ) . '</option>';
-	}
-	echo '</select><label><input type="checkbox" name="contact_ok" value="1"> They\'re happy to be contacted about events and news</label><p><button class="button button-primary">Add</button></p></form>';
-
 	brra_100club_box( $event_id );
 
 	brra_attendance_season_summary();
 	echo '</div>';
+}
+
+/**
+ * People for the "Check someone in" dropdown: this season's members first, then everyone else
+ * with an account (past members, committee), each sorted by name.
+ *
+ * @return array Two lists of array( id, name, email ): 'members' and 'others'.
+ */
+function brra_attendance_people() {
+	$members = array();
+	$seen    = array();
+	if ( function_exists( 'brra_season_members' ) ) {
+		foreach ( brra_season_members( brra_current_season()[0] ) as $m ) {
+			$members[]          = array( (int) $m['user'], $m['name'], $m['email'] );
+			$seen[ $m['user'] ] = true;
+		}
+	}
+	$others = array();
+	foreach ( get_users( array( 'fields' => array( 'ID', 'display_name', 'user_email' ) ) ) as $u ) {
+		if ( isset( $seen[ $u->ID ] ) ) {
+			continue;
+		}
+		$first    = get_user_meta( $u->ID, 'first_name', true );
+		$last     = get_user_meta( $u->ID, 'last_name', true );
+		$name     = trim( $first . ' ' . $last );
+		$others[] = array( (int) $u->ID, $name ? $name : $u->display_name, $u->user_email );
+	}
+	$by_name = function ( $a, $b ) {
+		return strcasecmp( $a[1], $b[1] );
+	};
+	usort( $members, $by_name );
+	usort( $others, $by_name );
+	return array( 'members' => $members, 'others' => $others );
+}
+
+/**
+ * "Check someone in": pick a member from the list, or choose New person / guest to type their details.
+ *
+ * @param int   $event_id Event ID.
+ * @param array $rows     Who has checked in already.
+ */
+function brra_attendance_door_form( $event_id, $rows ) {
+	$in = array();
+	foreach ( $rows as $r ) {
+		if ( $r->user_id ) {
+			$in[ (int) $r->user_id ] = true;
+		}
+	}
+	$people  = brra_attendance_people();
+	$options = function ( $list ) use ( $in ) {
+		$html = '';
+		foreach ( $list as $p ) {
+			$done  = isset( $in[ $p[0] ] );
+			$html .= '<option value="' . esc_attr( $p[0] ) . '" data-search="' . esc_attr( strtolower( $p[1] . ' ' . $p[2] ) ) . '"' . disabled( $done, true, false ) . '>' . esc_html( $p[1] . ( $done ? ' (checked in)' : '' ) ) . '</option>';
+		}
+		return $html;
+	};
+	echo '<h2>Check someone in</h2><p>Pick a member from the list and press Check in. For a guest or anyone not on the list, choose <strong>New person or guest</strong> and fill in their details.</p>';
+	echo '<form id="brra-door" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:grid;gap:10px;max-width:460px">';
+	echo '<input type="hidden" name="action" value="brra_attendance_door"><input type="hidden" name="event" value="' . esc_attr( $event_id ) . '">';
+	wp_nonce_field( 'brra_attendance_door' );
+	echo '<input type="search" id="brra-door-find" placeholder="Type a name to find them" autocomplete="off" style="width:100%">';
+	echo '<select name="who" id="brra-door-who" required style="width:100%;max-width:none">';
+	echo '<option value="">Choose a member…</option>';
+	echo '<option value="guest" data-search="*">➕ New person or guest</option>';
+	if ( $people['members'] ) {
+		echo '<optgroup label="Members this season">' . $options( $people['members'] ) . '</optgroup>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	}
+	if ( $people['others'] ) {
+		echo '<optgroup label="Other accounts">' . $options( $people['others'] ) . '</optgroup>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	}
+	echo '</select>';
+	echo '<fieldset id="brra-door-guest" hidden style="display:grid;gap:8px;border:1px solid #c3c4c7;border-radius:4px;padding:12px 14px">';
+	echo '<legend style="padding:0 4px;font-weight:600">New person or guest</legend>';
+	echo '<input type="text" name="name" placeholder="Full name">';
+	echo '<input type="email" name="email" placeholder="Email">';
+	echo '<input type="text" name="phone" placeholder="Phone (optional)">';
+	echo '<select name="referee"><option value="">Do they referee? (optional)</option>';
+	foreach ( brra_guest_referee_options() as $o ) {
+		echo '<option>' . esc_html( $o ) . '</option>';
+	}
+	echo '</select><label><input type="checkbox" name="contact_ok" value="1"> They\'re happy to hear about events and news</label>';
+	echo '<p class="description" style="margin:0">If the email belongs to a member\'s account, they\'re checked in as that member.</p></fieldset>';
+	echo '<p style="margin:0"><button class="button button-primary button-large">Check in</button></p></form>';
+	?>
+<script>
+(function () {
+	var form = document.getElementById('brra-door'), who = document.getElementById('brra-door-who'),
+		find = document.getElementById('brra-door-find'), box = document.getElementById('brra-door-guest'),
+		name = box.querySelector('[name=name]'), email = box.querySelector('[name=email]');
+	function toggle() {
+		var guest = who.value === 'guest';
+		box.hidden = !guest;
+		box.style.display = guest ? 'grid' : 'none';
+		name.required = guest;
+		email.required = guest;
+		if (guest) { name.focus(); }
+	}
+	who.addEventListener('change', toggle);
+	find.addEventListener('input', function () {
+		var q = find.value.trim().toLowerCase(), first = null;
+		Array.prototype.forEach.call(who.querySelectorAll('option[data-search]'), function (o) {
+			var show = !q || o.getAttribute('data-search') === '*' || o.getAttribute('data-search').indexOf(q) > -1;
+			o.hidden = !show;
+			if (show && !first && !o.disabled && o.value !== 'guest') { first = o; }
+		});
+		if (q && first) { who.value = first.value; toggle(); }
+	});
+	find.addEventListener('keydown', function (e) {
+		if (e.key === 'Enter') { e.preventDefault(); if (who.value) { form.requestSubmit ? form.requestSubmit() : form.submit(); } }
+	});
+	toggle();
+})();
+</script>
+	<?php
 }
 
 /**
@@ -577,7 +706,20 @@ add_action(
 		// phpcs:disable WordPress.Security.NonceVerification -- checked above.
 		$src      = $_POST ? $_POST : $_GET;
 		$event_id = isset( $src['event'] ) ? absint( $src['event'] ) : 0;
-		$added    = brra_attendance_add(
+		$who      = isset( $src['who'] ) ? sanitize_key( $src['who'] ) : 'guest';
+		// A member picked from the list: no questions, just check them in.
+		if ( $who && 'guest' !== $who ) {
+			$user = get_userdata( absint( $who ) );
+			if ( ! $user ) {
+				brra_attendance_back( $event_id, array( 'added' => 'x' ) );
+			}
+			$added = brra_attendance_add( $event_id, array( 'user_id' => $user->ID, 'source' => 'door' ) );
+			brra_attendance_back( $event_id, array( 'added' => $added ? '1' : '0', 'who' => $user->ID ) );
+		}
+		if ( empty( $src['name'] ) ) {
+			brra_attendance_back( $event_id, array( 'added' => 'x' ) );
+		}
+		$added = brra_attendance_add(
 			$event_id,
 			array(
 				'name'       => isset( $src['name'] ) ? sanitize_text_field( wp_unslash( $src['name'] ) ) : '',
@@ -633,7 +775,7 @@ add_action(
 		fwrite( $out, "\xEF\xBB\xBF" ); // So Excel reads £ and accents correctly.
 		fputcsv( $out, array( 'Event', 'Event date', 'Name', 'Member or guest', 'Email', 'Phone', 'Referee', 'Heard about us', 'Happy to be contacted', 'Checked in', 'How' ) );
 		foreach ( $rows as $r ) {
-			fputcsv( $out, array( html_entity_decode( get_the_title( $r->event_id ), ENT_QUOTES ), brra_event_get( $r->event_id, 'date' ), $r->name, $r->user_id ? 'Member' : 'Guest', $r->email, $r->phone, $r->referee, $r->heard, $r->user_id ? '' : ( $r->contact_ok ? 'Yes' : 'No' ), $r->created, 'door' === $r->source ? 'Added at the door' : 'QR code' ) );
+			fputcsv( $out, array( html_entity_decode( get_the_title( $r->event_id ), ENT_QUOTES ), brra_event_get( $r->event_id, 'date' ), $r->name, $r->user_id ? 'Member' : 'Guest', $r->email, $r->phone, $r->referee, $r->heard, $r->user_id ? '' : ( $r->contact_ok ? 'Yes' : 'No' ), $r->created, 'door' === $r->source ? 'Added at the door' : ( 'screen' === $r->source ? 'Check-in screen' : 'QR code' ) ) );
 		}
 		fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		exit;
